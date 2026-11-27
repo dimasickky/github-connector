@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.12.0 — 2026-11-27 — SDK 6.13.0, Fork Management (fork, sync, list) & SDK Compliance
+
+### Added
+- **Fork Management** (`handlers_repos.py`, `models.py`) — added `fork_repository`, `sync_fork`, and `list_forks` tools. Supports organizational forks, customized naming, default branch restriction, and fast-forward/merge sync with upstream.
+- **Fork Metadata & Indicators** (`models.py`, `panels.py`) — `Repository` entity enriched with `fork` and `parent` fields; sidebar repository list displays `[fork]` indicators.
+- **Forks Test Suite** (`tests/test_handlers_forks.py`) — full unit test coverage for fork creation, synchronization, listing, and error handling.
+
+### Changed
+- **imperal-sdk 6.5.3 → 6.13.0** — upgraded SDK dependency in `requirements.txt` and `imperal.json`.
+- **SDK Compliance** — strict adherence to `ActionResultModel` validation: clean `ActionResult.success()` without error codes, proper error code mapping (`GH_FORK_FAILED`, `GH_SYNC_CONFLICT`).
+
 ## v0.11.0 — 2026-11-11 — Full Pagination, Commit Diff View & Branch Highlighting
 
 ### Added

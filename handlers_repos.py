@@ -12,13 +12,17 @@ import base64
 
 from imperal_sdk import ActionResult, sdl, ui
 from app import chat
-from error_codes import GH_NOT_CONNECTED, GH_REPO_NOT_ACCESSIBLE, GH_FILE_NOT_FOUND
+from error_codes import (
+    GH_NOT_CONNECTED, GH_REPO_NOT_ACCESSIBLE, GH_FILE_NOT_FOUND,
+    GH_FORK_FAILED, GH_FORK_SYNC_CONFLICT, GH_NOT_A_FORK,
+)
 from imperal_sdk.chat.error_codes import INTERNAL
 from models import (
     _NoParams, ListRepositoriesParams, RepoParams, FileContentsParams, ListCommitsParams,
     SearchCodeParams, ListReleasesParams, CreateRepositoryParams,
+    ForkRepositoryParams, SyncForkParams, ListForksParams,
     Repository, FileEntry, FileContent, Commit, Contributor,
-    CodeSearchResult, Release,
+    CodeSearchResult, Release, SyncForkResult,
 )
 import github_client
 
@@ -70,6 +74,8 @@ async def list_repositories(ctx, params: ListRepositoriesParams) -> ActionResult
             full_name=r.get("full_name", ""), private=r.get("private", False),
             default_branch=r.get("default_branch", "main"),
             stars=r.get("stargazers_count", 0), language=r.get("language") or "",
+            fork=r.get("fork", False),
+            parent=(r.get("parent") or {}).get("full_name", ""),
             url=r.get("html_url", ""),
         )
         for r in repos
@@ -332,3 +338,187 @@ async def list_releases(ctx, params: ListReleasesParams) -> ActionResult:
         for r in releases
     ]
     return ActionResult.success(sdl.EntityList[Release](items=items), summary=f"{len(items)} release(s)")
+
+
+
+@chat.function(
+    "fork_repository",
+    description=(
+        "Fork an existing GitHub repository to your personal account or an organization. "
+        "Allows customizing the fork name and optionally copying only the default branch."
+    ),
+    action_type="write",
+    data_model=Repository,
+    effects=["github.fork_repository"],
+    event="github-connector-extension.fork_repository",
+)
+async def fork_repository(ctx, params: ForkRepositoryParams) -> ActionResult:
+    """POST /repos/{owner}/{repo}/forks — fork a repository."""
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+    owner, name = _split_repo(params.repo)
+    if not owner or not name:
+        return ActionResult.error("repo must be 'owner/repo'.", retryable=False, code=GH_REPO_NOT_ACCESSIBLE)
+
+    body = {}
+    if params.organization:
+        body["organization"] = params.organization
+    if params.name:
+        body["name"] = params.name
+    if params.default_branch_only:
+        body["default_branch_only"] = True
+
+    resp = await github_client.gh_post(ctx, token, f"/repos/{owner}/{name}/forks", json_body=body)
+    if resp.status_code >= 400:
+        return ActionResult.error(
+            f"Failed to fork repository '{params.repo}': {github_client.gh_error_message(resp.status_code)}",
+            retryable=resp.status_code >= 500,
+            code=GH_FORK_FAILED,
+        )
+
+    r = resp.json()
+    fork_repo = Repository(
+        id=str(r["id"]),
+        title=r.get("name", ""),
+        kind="gh_repo",
+        full_name=r.get("full_name", ""),
+        private=r.get("private", False),
+        default_branch=r.get("default_branch", "main"),
+        stars=r.get("stargazers_count", 0),
+        language=r.get("language") or "",
+        fork=True,
+        parent=params.repo,
+        url=r.get("html_url", ""),
+    )
+    return ActionResult.success(
+        fork_repo,
+        summary=f"Forked '{params.repo}' to '{fork_repo.full_name}'",
+    )
+
+
+@chat.function(
+    "sync_fork",
+    description=(
+        "Sync a fork branch with its upstream repository's default branch. "
+        "Performs a fast-forward or merge commit upstream merge directly on GitHub."
+    ),
+    action_type="write",
+    data_model=SyncForkResult,
+    effects=["github.sync_fork"],
+    event="github-connector-extension.sync_fork",
+)
+async def sync_fork(ctx, params: SyncForkParams) -> ActionResult:
+    """POST /repos/{owner}/{repo}/merge-upstream — sync fork branch with upstream."""
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+    owner, name = _split_repo(params.repo)
+    if not owner or not name:
+        return ActionResult.error("repo must be 'owner/repo'.", retryable=False, code=GH_REPO_NOT_ACCESSIBLE)
+
+    branch = params.branch
+    if not branch:
+        repo_resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}")
+        if repo_resp.status_code >= 400:
+            return ActionResult.error(github_client.gh_error_message(repo_resp.status_code), retryable=True)
+        repo_data = repo_resp.json()
+        if not repo_data.get("fork", False):
+            return ActionResult.error(
+                f"Repository '{params.repo}' is not a fork; merge-upstream is only supported on forks.",
+                retryable=False,
+                code=GH_NOT_A_FORK,
+            )
+        branch = repo_data.get("default_branch", "main")
+
+    resp = await github_client.gh_post(
+        ctx, token, f"/repos/{owner}/{name}/merge-upstream", json_body={"branch": branch}
+    )
+    if resp.status_code == 409:
+        return ActionResult.error(
+            f"Cannot sync fork '{params.repo}' on branch '{branch}': merge conflict with upstream.",
+            retryable=False,
+            code=GH_FORK_SYNC_CONFLICT,
+        )
+    if resp.status_code == 422:
+        return ActionResult.error(
+            f"Repository '{params.repo}' cannot be synced: it may not be a fork, or branch '{branch}' was not found.",
+            retryable=False,
+            code=GH_NOT_A_FORK,
+        )
+    if resp.status_code >= 400:
+        return ActionResult.error(
+            f"Failed to sync fork: {github_client.gh_error_message(resp.status_code)}",
+            retryable=resp.status_code >= 500,
+            code=GH_FORK_FAILED,
+        )
+
+    data = resp.json()
+    result = SyncForkResult(
+        id=f"{params.repo}:{branch}",
+        title=f"Sync {params.repo} ({branch})",
+        kind="sync_fork",
+        repo=params.repo,
+        branch=branch,
+        message=data.get("message", "Fork synced with upstream."),
+        merge_type=data.get("merge_type", "fast-forward"),
+    )
+    return ActionResult.success(
+        result,
+        summary=f"Successfully synced fork '{params.repo}' branch '{branch}' with upstream ({result.merge_type})",
+    )
+
+
+@chat.function(
+    "list_forks",
+    description="List forks of a GitHub repository with sorting and pagination.",
+    action_type="read",
+    data_model=sdl.EntityList[Repository],
+)
+async def list_forks(ctx, params: ListForksParams) -> ActionResult:
+    """GET /repos/{owner}/{repo}/forks — list forks of a repository."""
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+    owner, name = _split_repo(params.repo)
+    if not owner or not name:
+        return ActionResult.error("repo must be 'owner/repo'.", retryable=False, code=GH_REPO_NOT_ACCESSIBLE)
+
+    page = getattr(params, "page", 1) or 1
+    per_page = getattr(params, "per_page", 30) or 30
+    sort = getattr(params, "sort", "newest") or "newest"
+
+    resp = await github_client.gh_get(
+        ctx,
+        token,
+        f"/repos/{owner}/{name}/forks",
+        {"page": page, "per_page": per_page, "sort": sort},
+    )
+    if resp.status_code >= 400:
+        return ActionResult.error(
+            github_client.gh_error_message(resp.status_code),
+            retryable=resp.status_code >= 500,
+            code=GH_REPO_NOT_ACCESSIBLE,
+        )
+
+    forks = resp.json()
+    items = [
+        Repository(
+            id=str(r["id"]),
+            title=r.get("name", ""),
+            kind="gh_repo",
+            full_name=r.get("full_name", ""),
+            private=r.get("private", False),
+            default_branch=r.get("default_branch", "main"),
+            stars=r.get("stargazers_count", 0),
+            language=r.get("language") or "",
+            fork=True,
+            parent=(r.get("parent") or {}).get("full_name", params.repo),
+            url=r.get("html_url", ""),
+        )
+        for r in forks
+    ]
+    return ActionResult.success(
+        sdl.EntityList[Repository](items=items),
+        summary=f"{len(items)} fork(s) found for '{params.repo}'",
+    )

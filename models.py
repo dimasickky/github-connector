@@ -57,6 +57,8 @@ class Repository(sdl.Entity):
     default_branch: str = "main"
     stars: int = 0
     language: str = ""
+    fork: bool = False
+    parent: str = ""
 
 
 class FileEntry(sdl.Entity):
@@ -301,3 +303,32 @@ class WorkflowDispatchResult(sdl.Entity):
 class RepoNotificationResult(sdl.Entity):
     repo: str = ""
     enabled: bool = False
+
+
+# ── P7: Fork management (fork repository, sync fork, list forks) ─────────── #
+
+class ForkRepositoryParams(BaseModel):
+    repo: str = Field(description="Repository full name to fork, e.g. 'upstream-owner/repo'")
+    organization: str = Field(default="", description="Optional: target GitHub organization login to fork into. Empty = user's personal account.")
+    name: str = Field(default="", description="Optional: custom repository name for the fork. Empty = keep original repository name.")
+    default_branch_only: bool = Field(default=False, description="If true, fork only the default branch instead of all branches (default false).")
+
+
+class SyncForkParams(BaseModel):
+    repo: str = Field(description="Fork repository full name, e.g. 'my-user/repo'")
+    branch: str = Field(default="", description="Branch on the fork to sync with upstream default branch. Empty = default branch of the fork.")
+
+
+class ListForksParams(BaseModel):
+    repo: str = Field(description="Repository full name, e.g. 'owner/repo'")
+    sort: str = Field(default="newest", description="'newest', 'oldest', or 'stargazers'")
+    page: int = Field(default=1, ge=1, description="Page number for pagination (starts at 1)")
+    per_page: int = Field(default=30, ge=1, le=100, description="Number of forks per page (max 100)")
+
+
+class SyncForkResult(sdl.Entity):
+    repo: str = ""
+    branch: str = ""
+    message: str = ""
+    merge_type: str = ""  # "fast-forward" | "merge-commit" | "none" | "conflict"
+

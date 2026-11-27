@@ -20,3 +20,6 @@ GH_CONFIRM_REQUIRED = "GH_CONFIRM_REQUIRED"           # destructive/write call m
 GH_WEBHOOK_SIGNATURE_INVALID = "GH_WEBHOOK_SIGNATURE_INVALID"  # webhook HMAC check failed
 GH_INVALID_REVIEW_EVENT = "GH_INVALID_REVIEW_EVENT"   # review event isn't one of APPROVE/REQUEST_CHANGES/COMMENT
 GH_WEBHOOK_REGISTRATION_FAILED = "GH_WEBHOOK_REGISTRATION_FAILED"  # could not create/delete a per-repo webhook (§12.2 fan-out)
+GH_FORK_FAILED = "GH_FORK_FAILED"                     # GitHub fork creation failed or timed out
+GH_FORK_SYNC_CONFLICT = "GH_FORK_SYNC_CONFLICT"       # Upstream branch cannot be fast-forwarded / merged due to conflict
+GH_NOT_A_FORK = "GH_FORK_NOT_A_FORK"                 # Target repository is not a fork
