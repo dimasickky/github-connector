@@ -1,11 +1,12 @@
 # Changelog
 
-## v0.12.0 — 2026-11-27 — SDK 6.13.0, Fork Management (fork, sync, list) & SDK Compliance
+## v0.12.0 — 2026-11-27 — SDK 6.13.0, Fork Management, Multi-tab Repository UI & SDK Compliance
 
 ### Added
+- **Multi-tab Center Panel UI** (`panels_browser.py`, `panels_repo_tabs.py`) — complete multi-tab center panel with 6 views: Files/Tree (with `ui.Code`, `ui.Markdown`, last commit info, and `ui.BackButton`), Pull Requests (cards, author/branch/status, mergeable_state), Issues (labels, comments, author), Actions (workflow runs, conclusion indicators, branches), Commits (`ui.Timeline` with dates and author details), and Forks (stargazers, owners, links). Repository header features a comprehensive `ui.Stats` bar and `ui.Alert` for forked repositories.
 - **Fork Management** (`handlers_repos.py`, `models.py`) — added `fork_repository`, `sync_fork`, and `list_forks` tools. Supports organizational forks, customized naming, default branch restriction, and fast-forward/merge sync with upstream.
 - **Fork Metadata & Indicators** (`models.py`, `panels.py`) — `Repository` entity enriched with `fork` and `parent` fields; sidebar repository list displays `[fork]` indicators.
-- **Forks Test Suite** (`tests/test_handlers_forks.py`) — full unit test coverage for fork creation, synchronization, listing, and error handling.
+- **Forks & UI Test Suite** (`tests/test_handlers_forks.py`, `tests/test_panels_tabs.py`) — full unit test coverage for fork creation, synchronization, listing, multi-tab panel rendering, and error handling.
 
 ### Changed
 - **imperal-sdk 6.5.3 → 6.13.0** — upgraded SDK dependency in `requirements.txt` and `imperal.json`.

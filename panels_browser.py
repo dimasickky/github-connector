@@ -1,19 +1,33 @@
 """github-connector · center panel — repo file browser + code viewer.
 
-P2 scope: browsing one repo's file tree at a given path/ref, and viewing a
-single file's content. Reuses handlers_repos.py's tools directly (no
-duplicate GitHub-calling logic) — the panel is a thin renderer over the same
-_get_token/gh_get plumbing.
+P2 & Advanced UI scope: rich multi-tab interface for repository browsing.
+Tabs supported:
+- 'files' / 'code': directory and file viewer with syntax highlighting and commit history
+- 'pulls': list pull requests with state badges, author, branches, and review button
+- 'issues': list repository issues with labels, comments count, and author
+- 'actions': recent CI/CD workflow runs with status indicators
+- 'commits': chronological commit history audit trail (Timeline)
+- 'forks': upstream tracking, sync status, and downstream network forks
 """
+import base64
 from imperal_sdk import ui
 
 from app import ext
 import github_client
 import handlers_repos
+from panels_repo_tabs import (
+    render_nav_bar,
+    render_repo_header,
+    render_pulls_tab,
+    render_issues_tab,
+    render_actions_tab,
+    render_commits_tab,
+    render_forks_tab,
+)
 
 
 @ext.panel("center", slot="center", center_overlay=True, title="GitHub Connector")
-async def center(ctx, repo="", path="", ref="", **kwargs):
+async def center(ctx, repo="", path="", ref="", tab="files", **kwargs):
     if not repo:
         return ui.Empty(message="Select a repository from the list to browse its files.")
 
@@ -22,6 +36,57 @@ async def center(ctx, repo="", path="", ref="", **kwargs):
         return ui.Alert(message=err.error or "Could not reach GitHub.", type="error")
 
     owner, name = handlers_repos._split_repo(repo)
+    active_tab = tab if tab in ("pulls", "issues", "actions", "commits", "forks") else "files"
+
+    nav = render_nav_bar(repo=repo, active_tab=active_tab, ref=ref)
+
+    # If user selected a specialized tab (PRs, Issues, Actions, Commits, Forks)
+    if active_tab == "pulls":
+        header = await render_repo_header(ctx, token, owner, name)
+        content = await render_pulls_tab(ctx, token, owner, name, repo)
+        children = [nav]
+        if header:
+            children.extend(header)
+        children.append(content)
+        return ui.Page(title=repo, subtitle=f"Pull Requests · {ref or 'default'}", children=children)
+
+    if active_tab == "issues":
+        header = await render_repo_header(ctx, token, owner, name)
+        content = await render_issues_tab(ctx, token, owner, name, repo)
+        children = [nav]
+        if header:
+            children.extend(header)
+        children.append(content)
+        return ui.Page(title=repo, subtitle=f"Issues · {ref or 'default'}", children=children)
+
+    if active_tab == "actions":
+        header = await render_repo_header(ctx, token, owner, name)
+        content = await render_actions_tab(ctx, token, owner, name, repo)
+        children = [nav]
+        if header:
+            children.extend(header)
+        children.append(content)
+        return ui.Page(title=repo, subtitle=f"Actions · {ref or 'default'}", children=children)
+
+    if active_tab == "commits":
+        header = await render_repo_header(ctx, token, owner, name)
+        content = await render_commits_tab(ctx, token, owner, name, repo, ref=ref)
+        children = [nav]
+        if header:
+            children.extend(header)
+        children.append(content)
+        return ui.Page(title=repo, subtitle=f"Commits · {ref or 'default'}", children=children)
+
+    if active_tab == "forks":
+        header = await render_repo_header(ctx, token, owner, name)
+        content = await render_forks_tab(ctx, token, owner, name, repo)
+        children = [nav]
+        if header:
+            children.extend(header)
+        children.append(content)
+        return ui.Page(title=repo, subtitle=f"Forks & Upstream · {ref or 'default'}", children=children)
+
+    # ── Files / Code Tab (default) ──────────────────────────────────────────
     q = {"ref": ref} if ref else None
     resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/contents/{path}", params=q)
 
@@ -36,23 +101,30 @@ async def center(ctx, repo="", path="", ref="", **kwargs):
     back_bar = _back_bar(repo, path, ref)
 
     if isinstance(data, list):
-        # Directory listing. Tree nodes aren't independently clickable via
-        # on_click in the base Tree component — rendered as a List instead
-        # so each row can carry its own navigation action.
+        # Directory listing.
         items = [
             ui.ListItem(
-                id=entry["path"], title=entry["name"] + ("/" if entry["type"] == "dir" else ""),
+                id=entry["path"],
+                title=entry["name"] + ("/" if entry["type"] == "dir" else ""),
                 icon="Folder" if entry["type"] == "dir" else "File",
-                on_click=ui.Call("__panel__center", repo=repo, path=entry["path"], ref=ref),
+                on_click=ui.Call("__panel__center", repo=repo, path=entry["path"], ref=ref, tab="files"),
             )
             for entry in sorted(data, key=lambda e: (e["type"] != "dir", e["name"]))
         ]
         body = ui.List(items=items) if items else ui.Empty(message="This directory is empty.")
-        children = [breadcrumb, body] if not back_bar else [back_bar, breadcrumb, body]
+
+        children = [nav]
+        if not path:
+            header = await render_repo_header(ctx, token, owner, name)
+            if header:
+                children.extend(header)
+
+        if back_bar:
+            children.append(back_bar)
+        children.extend([breadcrumb, body])
         return ui.Page(title=repo, subtitle=path or "/", children=children)
 
-    # Single file.
-    import base64
+    # Single file view.
     content = ""
     if data.get("encoding") == "base64" and data.get("content"):
         try:
@@ -61,10 +133,6 @@ async def center(ctx, repo="", path="", ref="", **kwargs):
             content = "(binary file — cannot display)"
     filename = data.get("name", "")
     if filename.lower().endswith((".md", ".markdown")):
-        # Render prose files (README.md and friends) as actual formatted
-        # markdown instead of a raw syntax-highlighted code block — this was
-        # queued as "render README as markdown in the panel instead of raw
-        # code" (extensions/pricing.md backlog item).
         body_node = ui.Markdown(content=content)
     else:
         language = github_client.guess_language(filename)
@@ -72,13 +140,14 @@ async def center(ctx, repo="", path="", ref="", **kwargs):
 
     last_modified_bar = await _last_modified_bar(ctx, token, owner, name, path, ref)
 
-    code_children = [breadcrumb]
-    if last_modified_bar:
-        code_children.append(last_modified_bar)
-    code_children.append(body_node)
+    file_children = [nav]
     if back_bar:
-        code_children = [back_bar] + code_children
-    return ui.Page(title=data.get("name", path), subtitle=repo, children=code_children)
+        file_children.append(back_bar)
+    file_children.append(breadcrumb)
+    if last_modified_bar:
+        file_children.append(last_modified_bar)
+    file_children.append(body_node)
+    return ui.Page(title=data.get("name", path), subtitle=repo, children=file_children)
 
 
 async def _last_modified_bar(ctx, token: str, owner: str, name: str, path: str, ref: str):
@@ -104,7 +173,7 @@ async def _last_modified_bar(ctx, token: str, owner: str, name: str, path: str, 
     if resp.status_code != 200:
         return None
     commits = resp.json()
-    if not commits:
+    if not isinstance(commits, list) or not commits:
         return None
     c = commits[0]
     commit_info = c.get("commit", {}) or {}

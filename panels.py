@@ -63,7 +63,7 @@ async def sidebar(ctx, **kwargs):
         ])
 
     resp = await github_client.gh_get(ctx, token, "/user/repos", {
-        "per_page": 30, "affiliation": "owner,collaborator,organization_member", "sort": "updated",
+        "per_page": 100, "affiliation": "owner,collaborator,organization_member", "sort": "updated",
     })
     stats_bar = None
     if resp.status_code != 200:
@@ -77,16 +77,51 @@ async def sidebar(ctx, **kwargs):
         if not repos:
             repo_list = ui.Empty(message="No repositories found for this account.")
         else:
-            stats_bar = ui.Stats([
-                ui.Stat(label="Repositories", value=len(repos), icon="GitBranch", color="blue"),
-                ui.Stat(label="Account", value=account or "Connected", icon="User", color="green"),
-            ], columns=2)
-            items = [
-                ui.ListItem(id=r["full_name"], title=r["full_name"],
-                            on_click=ui.Call("__panel__center", view="", repo=r["full_name"]))
-                for r in repos
-            ]
-            repo_list = ui.List(items=items)
+            forks_count = sum(1 for r in repos if r.get("fork"))
+            if forks_count > 0:
+                stats_bar = ui.Stats([
+                    ui.Stat(label="Repositories", value=len(repos), icon="GitBranch", color="blue"),
+                    ui.Stat(label="Forks", value=forks_count, icon="GitFork", color="purple"),
+                ], columns=2)
+            else:
+                stats_bar = ui.Stats([
+                    ui.Stat(label="Repositories", value=len(repos), icon="GitBranch", color="blue"),
+                    ui.Stat(label="Account", value=account or "Connected", icon="User", color="green"),
+                ], columns=2)
+
+            items = []
+            for r in repos:
+                is_fork = r.get("fork", False)
+                badge = None
+                if is_fork:
+                    badge = ui.Badge(label="fork", color="purple")
+                elif r.get("private"):
+                    badge = ui.Badge(label="private", color="gray")
+
+                meta_parts = []
+                if r.get("language"):
+                    meta_parts.append(r["language"])
+                if r.get("stargazers_count"):
+                    meta_parts.append(f"★ {r['stargazers_count']}")
+                subtitle = r.get("description") or (" · ".join(meta_parts) if meta_parts else "")
+
+                items.append(
+                    ui.ListItem(
+                        id=r["full_name"],
+                        title=r["full_name"],
+                        subtitle=subtitle,
+                        badge=badge,
+                        icon="GitFork" if is_fork else "GitBranch",
+                        on_click=ui.Call("__panel__center", view="", repo=r["full_name"], tab="files"),
+                    )
+                )
+
+            repo_list = ui.List(
+                items=items,
+                searchable=True,
+                search_placeholder="Filter repositories…",
+                page_size=20 if len(items) > 20 else 0,
+            )
 
     # Disconnect is destructive so it goes through disconnect_github's own
     # confirm=true two-step (KAV confirmation card fires for the panel click

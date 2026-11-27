@@ -1,10 +1,10 @@
 # GitHub Connector
 
-[![Imperal SDK](https://img.shields.io/badge/Imperal%20SDK-5.13.1-6c5ce7?logo=python&logoColor=white)](https://imperal.io)
+[![Imperal SDK](https://img.shields.io/badge/Imperal%20SDK-6.13.0-6c5ce7?logo=python&logoColor=white)](https://imperal.io)
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL--2.1-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 
-> Chat-driven GitHub for Imperal Cloud — browse repos, read code and commit history, open and merge pull requests, triage issues, and trigger the CI/CD you already have, without leaving your workspace.
+> Chat-driven GitHub for Imperal Cloud — browse repos, read code and commit history, open and merge pull requests, triage issues, manage and sync forks, and trigger the CI/CD you already have, without leaving your workspace.
 
 **GitHub Connector** connects your GitHub account to [Imperal Cloud](https://imperal.io), the ICNLI AI Cloud OS, via a standard **OAuth App** authorization — the same one-click "Authorize this app?" flow you already know from every other GitHub integration. Once you approve it, every action runs as *you*, with your own real GitHub identity and permissions — nothing is stored on GitHub's side beyond the authorization itself.
 
@@ -14,7 +14,8 @@
 | --- | --- |
 | 🔌 **Connect** | One-click GitHub OAuth authorize flow — no repository picker, no app installation step |
 | 📚 **Browse** | List repositories, read file contents at any path/ref, walk commit history, see top contributors, search code across a repo, list releases |
-| 🗂️ **Center panel** | File-tree + code viewer for any of your repositories, right inside the panel — README and other `.md` files render as formatted markdown, not raw text |
+| 🗂️ **Center panel** | Full multi-tab repository browser: File tree + code viewer (markdown-aware), Pull Requests list, Issues tracker, GitHub Actions runs, Commits timeline, and Forks overview |
+| 🍴 **Forks** | Fork repositories (personal account or organization), sync forks with upstream default branch (fast-forward or merge commit), and list repository forks |
 | ✍️ **Write** | Create branches, commit file changes, open pull requests (with labels/assignees/draft), open issues (with labels/assignees), comment on issues/PRs, create new repositories (personal or org) |
 | ✅ **Review** | Approve, request changes, or comment on a pull request as a real GitHub review (`/pulls/{number}/reviews`) — a genuine review verdict, not a plain comment |
 | 🔎 **Single-item lookup** | Get one pull request or issue by number in full (body, labels, assignees, mergeable_state) — no need to page through a list |
@@ -76,7 +77,7 @@ Merging a pull request, closing a pull request/issue, deleting a branch, and dis
 ### Requirements
 
 - Python 3.11+
-- [Imperal SDK](https://github.com/imperalcloud/imperal-sdk) 5.13.1
+- [Imperal SDK](https://github.com/imperalcloud/imperal-sdk) 6.13.0
 
 ### Install and test
 
