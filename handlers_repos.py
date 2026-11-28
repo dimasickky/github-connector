@@ -21,9 +21,11 @@ from models import (
     _NoParams, ListRepositoriesParams, RepoParams, FileContentsParams, ListCommitsParams,
     SearchCodeParams, ListReleasesParams, CreateRepositoryParams,
     ForkRepositoryParams, SyncForkParams, ListForksParams,
+    DeleteRepositoryParams, DeleteRepositoriesParams,
     Repository, FileEntry, FileContent, Commit, Contributor,
-    CodeSearchResult, Release, SyncForkResult,
+    CodeSearchResult, Release, SyncForkResult, DestructiveActionResult,
 )
+import bulk
 import github_client
 
 
@@ -522,3 +524,122 @@ async def list_forks(ctx, params: ListForksParams) -> ActionResult:
         sdl.EntityList[Repository](items=items),
         summary=f"{len(items)} fork(s) found for '{params.repo}'",
     )
+
+
+@chat.function(
+    "delete_repository",
+    description=(
+        "Permanently delete a GitHub repository you own or have admin access to. "
+        "Requires an explicit confirm=true on a second call — the first call only previews the deletion."
+    ),
+    action_type="destructive",
+    data_model=DestructiveActionResult,
+    effects=["github.delete_repository"],
+    event="github-connector-extension.delete_repository",
+)
+async def delete_repository(ctx, params: DeleteRepositoryParams) -> ActionResult:
+    """DELETE /repos/{owner}/{repo} — delete a repository.
+    Two-step confirmation required (confirm=true).
+    """
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+
+    owner, name = _split_repo(params.repo)
+    if not owner or not name:
+        return ActionResult.error("repo must be 'owner/repo'.", retryable=False, code=GH_REPO_NOT_ACCESSIBLE)
+
+    if not params.confirm:
+        await ctx.log(
+            f"delete_repository: preview only (awaiting confirm) — {params.repo}",
+            level="info",
+        )
+        return ActionResult.success(
+            DestructiveActionResult(
+                id=params.repo,
+                title=params.repo,
+                kind="gh_repo",
+                action="delete",
+                needs_confirmation=True,
+            ),
+            summary=(
+                f"DANGER: This will permanently delete repository '{params.repo}' and all its code, issues, and history. "
+                "Call again with confirm=true to permanently delete it."
+            ),
+        )
+
+    resp = await github_client.gh_delete(ctx, token, f"/repos/{owner}/{name}")
+    if resp.status_code >= 400:
+        await ctx.log(f"delete_repository: GitHub rejected delete of {params.repo} (status {resp.status_code})", level="error")
+        return ActionResult.error(
+            github_client.gh_error_message(resp.status_code),
+            retryable=resp.status_code >= 500,
+            code=GH_REPO_NOT_ACCESSIBLE,
+        )
+
+    await ctx.log(f"delete_repository: permanently deleted {params.repo}", level="info")
+    return ActionResult.success(
+        DestructiveActionResult(
+            id=params.repo,
+            title=params.repo,
+            kind="gh_repo",
+            action="delete",
+            needs_confirmation=False,
+        ),
+        summary=f"Permanently deleted repository '{params.repo}'.",
+        refresh_panels=["sidebar", "center"],
+    )
+
+
+@chat.function(
+    "delete_repositories",
+    description=(
+        "Permanently delete SEVERAL GitHub repositories at once. "
+        "Requires an explicit confirm=true on a second call; the first call only previews the batch deletion."
+    ),
+    action_type="destructive",
+    data_model=bulk.BulkResult,
+    effects=["github.delete_repository"],
+    event="github-connector-extension.delete_repositories",
+)
+async def delete_repositories(ctx, params: DeleteRepositoriesParams) -> ActionResult:
+    """Permanently delete multiple repositories by 'owner/repo' list.
+    Enforces size ceiling, preview gate, bounded concurrency, and partial outcome reporting via bulk.py.
+    """
+    repos = params.repos
+    bad = bulk.validate_batch(repos, "repositories")
+    if bad:
+        return bad
+
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+
+    if not params.confirm:
+        await ctx.log(
+            f"delete_repositories: preview only (awaiting confirm) — {len(repos)} repo(s)",
+            level="info",
+        )
+        return bulk.preview(
+            "delete",
+            repos,
+            "repository",
+            detail="All code, pull requests, issues, and history will be permanently lost.",
+        )
+
+    async def _delete_one(target: str) -> str | None:
+        owner, name = _split_repo(target)
+        if not owner or not name:
+            return "invalid repository format, expected 'owner/repo'"
+        resp = await github_client.gh_delete(ctx, token, f"/repos/{owner}/{name}")
+        if resp.status_code >= 400:
+            return github_client.gh_error_message(resp.status_code)
+        return None
+
+    result = await bulk.run_bulk("delete", repos, "repository", _delete_one)
+    await ctx.log(
+        f"delete_repositories: {result.data.succeeded} deleted, {result.data.failed} failed",
+        level="info" if result.data.failed == 0 else "error",
+    )
+    result.refresh_panels = ["sidebar", "center"]
+    return result

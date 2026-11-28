@@ -126,7 +126,10 @@ async def gh_get_diff(ctx, token: str, path: str) -> tuple[str | None, int]:
     return resp.text(), resp.status_code
 
 
-async def gh_delete(ctx, token: str, path: str):
+async def gh_delete(ctx, token: str, path: str, json_body: dict | None = None):
+    kwargs = {}
+    if json_body is not None:
+        kwargs["json"] = json_body
     return await ctx.http.delete(
         f"{_GITHUB_API}{path}",
         headers={
@@ -134,6 +137,7 @@ async def gh_delete(ctx, token: str, path: str):
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         },
+        **kwargs,
     )
 
 

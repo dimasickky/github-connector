@@ -119,7 +119,6 @@ async def sidebar(ctx, **kwargs):
             repo_list = ui.List(
                 items=items,
                 searchable=True,
-                search_placeholder="Filter repositories…",
                 page_size=20 if len(items) > 20 else 0,
             )
 

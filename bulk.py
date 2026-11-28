@@ -68,11 +68,12 @@ class BulkResult(sdl.EntityList[BulkItemResult]):
 
 
 def _plural(n: int, word: str) -> str:
-    """'1 branch' / '3 branches' — the -es case matters because our two kinds
-    are 'branch' and 'issue_or_pr', and '3 branchs' in a destructive summary
-    reads like a bug in the tool the user is about to trust with deletions."""
+    """'1 branch' / '3 branches', '1 repository' / '3 repositories' — accurate
+    pluralization for tool summaries."""
     if n == 1:
         return f"{n} {word}"
+    if word.endswith("y") and len(word) > 1 and word[-2].lower() not in "aeiou":
+        return f"{n} {word[:-1]}ies"
     suffix = "es" if word.endswith(("ch", "sh", "s", "x", "z")) else "s"
     return f"{n} {word}{suffix}"
 

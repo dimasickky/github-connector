@@ -332,3 +332,30 @@ class SyncForkResult(sdl.Entity):
     message: str = ""
     merge_type: str = ""  # "fast-forward" | "merge-commit" | "none" | "conflict"
 
+
+
+class DeleteRepositoryParams(BaseModel):
+    repo: str = Field(description="Repository full name, e.g. 'owner/repo'")
+    confirm: bool = Field(default=False, description="Set true on a second call to actually delete the repository. First call (default) only previews the deletion.")
+
+
+class DeleteRepositoriesParams(BaseModel):
+    repos: list[str] = Field(description="List of repository full names ('owner/repo') to delete")
+    confirm: bool = Field(default=False, description="Set true on a second call to actually delete the repositories. First call (default) only previews.")
+
+
+class DeleteFileParams(BaseModel):
+    repo: str = Field(description="Repository full name, e.g. 'owner/repo'")
+    path: str = Field(description="Path to the file to delete")
+    message: str = Field(default="Delete file", description="Commit message for the deletion")
+    branch: str = Field(default="", description="Branch to delete the file from (empty = default branch)")
+    sha: str = Field(default="", description="Blob SHA of the file. If omitted, resolved automatically.")
+    confirm: bool = Field(default=False, description="Set true on a second call to actually delete the file. First call (default) only previews.")
+
+
+class DeleteFilesParams(BaseModel):
+    repo: str = Field(description="Repository full name, e.g. 'owner/repo'")
+    paths: list[str] = Field(description="List of file paths to delete")
+    message: str = Field(default="Delete files", description="Commit message for deleting files")
+    branch: str = Field(default="", description="Branch to delete files from (empty = default branch)")
+    confirm: bool = Field(default=False, description="Set true on a second call to actually delete the files. First call (default) only previews.")

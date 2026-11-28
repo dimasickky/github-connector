@@ -11,7 +11,7 @@ from imperal_sdk.testing import MockContext
 
 import handlers_repos
 from tests.conftest import seed_user_token
-from models import _NoParams, RepoParams, FileContentsParams, ListCommitsParams, SearchCodeParams, ListReleasesParams, CreateRepositoryParams
+from models import _NoParams, RepoParams, FileContentsParams, ListCommitsParams, SearchCodeParams, ListReleasesParams, CreateRepositoryParams, DeleteRepositoryParams, DeleteRepositoriesParams
 
 
 async def _seeded_ctx(user_id="user-1"):
@@ -212,3 +212,52 @@ async def test_create_repository_not_connected_errors():
     result = await handlers_repos.create_repository(
         ctx, CreateRepositoryParams(name="x"))
     assert result.status == "error"
+
+
+@pytest.mark.asyncio
+async def test_delete_repository_preview_does_not_delete():
+    ctx = await _seeded_ctx()
+    result = await handlers_repos.delete_repository(
+        ctx, DeleteRepositoryParams(repo="octocat/hello-world", confirm=False)
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is True
+    assert "octocat/hello-world" in result.summary
+
+
+@pytest.mark.asyncio
+async def test_delete_repository_confirmed_deletes():
+    ctx = await _seeded_ctx()
+    ctx.http._mocks.append(("DELETE", "/repos/octocat/hello-world", {}, 204, {}))
+    result = await handlers_repos.delete_repository(
+        ctx, DeleteRepositoryParams(repo="octocat/hello-world", confirm=True)
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is False
+    assert "octocat/hello-world" in result.summary
+    assert "sidebar" in result.refresh_panels
+    assert "center" in result.refresh_panels
+
+
+@pytest.mark.asyncio
+async def test_delete_repositories_preview():
+    ctx = await _seeded_ctx()
+    result = await handlers_repos.delete_repositories(
+        ctx, DeleteRepositoriesParams(repos=["octocat/repo1", "octocat/repo2"])
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is True
+
+
+@pytest.mark.asyncio
+async def test_delete_repositories_bulk():
+    ctx = await _seeded_ctx()
+    ctx.http._mocks.append(("DELETE", "/repos/octocat/repo1", {}, 204, {}))
+    ctx.http._mocks.append(("DELETE", "/repos/octocat/repo2", {}, 204, {}))
+    result = await handlers_repos.delete_repositories(
+        ctx, DeleteRepositoriesParams(repos=["octocat/repo1", "octocat/repo2"], confirm=True)
+    )
+    assert result.status == "success"
+    assert result.data.succeeded == 2
+    assert result.data.failed == 0
+    assert "sidebar" in result.refresh_panels

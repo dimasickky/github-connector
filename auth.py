@@ -52,7 +52,7 @@ import github_client
 import storage
 import user_auth
 
-_OAUTH_SCOPES = "repo read:org workflow admin:repo_hook"
+_OAUTH_SCOPES = "repo delete_repo read:org workflow admin:repo_hook"
 
 
 class _NoParams(BaseModel):

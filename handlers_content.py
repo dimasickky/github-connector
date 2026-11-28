@@ -10,7 +10,10 @@ import base64
 
 from imperal_sdk import ActionResult, sdl
 from app import chat
-from models import CreateBranchParams, CreateOrUpdateFileParams, DeleteBranchParams, DeleteBranchesParams, Branch, CommitResult, DestructiveActionResult
+from models import (
+    CreateBranchParams, CreateOrUpdateFileParams, DeleteBranchParams, DeleteBranchesParams,
+    DeleteFileParams, DeleteFilesParams, Branch, CommitResult, DestructiveActionResult,
+)
 from handlers_repos import _get_token, _split_repo
 import bulk
 import github_client
@@ -206,6 +209,149 @@ async def delete_branches(ctx, params: DeleteBranchesParams) -> ActionResult:
     result = await bulk.run_bulk("delete", params.branches, "branch", _delete_one)
     await ctx.log(
         f"delete_branches: {result.data.succeeded} deleted, "
+        f"{result.data.failed} failed in {params.repo}",
+        level="info" if result.data.failed == 0 else "error",
+    )
+    return result
+
+
+
+@chat.function(
+    "delete_file",
+    description=(
+        "Delete a single file in a connected GitHub repository. "
+        "Requires an explicit confirm=true on a second call — the first call only previews the deletion."
+    ),
+    action_type="destructive",
+    data_model=DestructiveActionResult,
+    effects=["github.delete_file"],
+    event="github-connector-extension.delete_file",
+)
+async def delete_file(ctx, params: DeleteFileParams) -> ActionResult:
+    """Delete a single file in a repository with commit message and SHA resolution."""
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+
+    owner, name = _split_repo(params.repo)
+    if not owner or not name:
+        return ActionResult.error("repo must be 'owner/repo'.", retryable=False)
+
+    if not params.confirm:
+        await ctx.log(
+            f"delete_file: preview only (awaiting confirm) — '{params.path}' in {params.repo}",
+            level="info",
+        )
+        return ActionResult.success(
+            DestructiveActionResult(
+                id=params.path, title=params.path, kind="file",
+                action="delete", needs_confirmation=True,
+            ),
+            summary=(
+                f"This will delete file '{params.path}' in {params.repo} (commit message: '{params.message}'). "
+                "Call again with confirm=true to actually delete it."
+            ),
+        )
+
+    sha = params.sha
+    if not sha:
+        q = {"ref": params.branch} if params.branch else {}
+        resp_get = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/contents/{params.path}", params=q)
+        if resp_get.status_code == 404:
+            return ActionResult.error(f"File '{params.path}' not found in {params.repo}.", retryable=False)
+        if resp_get.status_code >= 400:
+            return ActionResult.error(github_client.gh_error_message(resp_get.status_code), retryable=True)
+        data = resp_get.json()
+        sha = data.get("sha", "") if isinstance(data, dict) else ""
+        if not sha:
+            return ActionResult.error(f"Could not determine SHA for '{params.path}'.", retryable=False)
+
+    json_body = {
+        "message": params.message or f"Delete {params.path}",
+        "sha": sha,
+    }
+    if params.branch:
+        json_body["branch"] = params.branch
+
+    resp_del = await github_client.gh_delete(ctx, token, f"/repos/{owner}/{name}/contents/{params.path}", json_body=json_body)
+    if resp_del.status_code >= 400:
+        await ctx.log(f"delete_file: GitHub rejected delete of '{params.path}' in {params.repo}", level="error")
+        return ActionResult.error(github_client.gh_error_message(resp_del.status_code), retryable=True)
+
+    await ctx.log(f"delete_file: deleted '{params.path}' in {params.repo}", level="info")
+    return ActionResult.success(
+        DestructiveActionResult(
+            id=params.path, title=params.path, kind="file",
+            action="delete", needs_confirmation=False,
+        ),
+        summary=f"Deleted file '{params.path}' in {params.repo}.",
+    )
+
+
+@chat.function(
+    "delete_files",
+    description=(
+        "Delete SEVERAL files at once in a connected GitHub repository — the batch version "
+        "of delete_file. Requires an explicit confirm=true on a second call; the first call "
+        "only previews which files would be deleted."
+    ),
+    action_type="destructive",
+    data_model=bulk.BulkResult,
+    effects=["github.delete_file"],
+    event="github-connector-extension.delete_files",
+)
+async def delete_files(ctx, params: DeleteFilesParams) -> ActionResult:
+    """Delete a set of files across a repository, bounded and reported per file."""
+    bad = bulk.validate_batch(params.paths, "files")
+    if bad:
+        return bad
+
+    token, err = await _get_token(ctx)
+    if err:
+        return err
+
+    owner, name = _split_repo(params.repo)
+    if not owner or not name:
+        return ActionResult.error("repo must be 'owner/repo'.", retryable=False)
+
+    if not params.confirm:
+        await ctx.log(
+            f"delete_files: preview only (awaiting confirm) — "
+            f"{len(params.paths)} file(s) in {params.repo}",
+            level="info",
+        )
+        return bulk.preview(
+            "delete", params.paths, "file",
+            detail=f"Deleting files in {params.repo} commits deletions to the repository.",
+        )
+
+    async def _delete_one(path: str) -> str | None:
+        q = {"ref": params.branch} if params.branch else {}
+        resp_get = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/contents/{path}", params=q)
+        if resp_get.status_code == 404:
+            return f"file '{path}' not found"
+        if resp_get.status_code >= 400:
+            return github_client.gh_error_message(resp_get.status_code)
+        data = resp_get.json()
+        sha = data.get("sha", "") if isinstance(data, dict) else ""
+        if not sha:
+            return f"could not determine sha for '{path}'"
+
+        json_body = {
+            "message": f"{params.message}: {path}" if params.message else f"Delete {path}",
+            "sha": sha,
+        }
+        if params.branch:
+            json_body["branch"] = params.branch
+
+        resp_del = await github_client.gh_delete(ctx, token, f"/repos/{owner}/{name}/contents/{path}", json_body=json_body)
+        if resp_del.status_code >= 400:
+            return github_client.gh_error_message(resp_del.status_code)
+        return None
+
+    result = await bulk.run_bulk("delete", params.paths, "file", _delete_one)
+    await ctx.log(
+        f"delete_files: {result.data.succeeded} deleted, "
         f"{result.data.failed} failed in {params.repo}",
         level="info" if result.data.failed == 0 else "error",
     )

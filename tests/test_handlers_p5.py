@@ -13,7 +13,7 @@ import handlers_pulls
 import handlers_issues
 import handlers_content
 from tests.conftest import seed_user_token
-from models import MergePullRequestParams, CloseParams, DeleteBranchParams
+from models import MergePullRequestParams, CloseParams, DeleteBranchParams, DeleteFileParams, DeleteFilesParams
 
 
 async def _seeded_ctx(user_id="user-1"):
@@ -107,3 +107,53 @@ async def test_delete_branch_confirmed_deletes():
         ctx, DeleteBranchParams(repo="octocat/hello-world", branch="stale-feature", confirm=True))
     assert result.status == "success"
     assert result.data.needs_confirmation is False
+
+
+@pytest.mark.asyncio
+async def test_delete_file_preview_does_not_delete():
+    ctx = await _seeded_ctx()
+    result = await handlers_content.delete_file(
+        ctx, DeleteFileParams(repo="octocat/hello-world", path="docs/readme.txt")
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is True
+    assert "docs/readme.txt" in result.summary
+
+
+@pytest.mark.asyncio
+async def test_delete_file_confirmed_deletes():
+    ctx = await _seeded_ctx()
+    ctx.http.mock_get("/contents/docs/readme.txt", {"type": "file", "sha": "blobsha123"})
+    ctx.http._mocks.append(("DELETE", "/contents/docs/readme.txt", {}, 200, {}))
+    result = await handlers_content.delete_file(
+        ctx, DeleteFileParams(repo="octocat/hello-world", path="docs/readme.txt", confirm=True)
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is False
+    assert "docs/readme.txt" in result.summary
+
+
+@pytest.mark.asyncio
+async def test_delete_files_preview_does_not_delete():
+    ctx = await _seeded_ctx()
+    result = await handlers_content.delete_files(
+        ctx, DeleteFilesParams(repo="octocat/hello-world", paths=["file1.txt", "file2.txt"])
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is True
+
+
+@pytest.mark.asyncio
+async def test_delete_files_confirmed_deletes():
+    ctx = await _seeded_ctx()
+    ctx.http.mock_get("/contents/file1.txt", {"type": "file", "sha": "sha1"})
+    ctx.http.mock_get("/contents/file2.txt", {"type": "file", "sha": "sha2"})
+    ctx.http._mocks.append(("DELETE", "/contents/file1.txt", {}, 200, {}))
+    ctx.http._mocks.append(("DELETE", "/contents/file2.txt", {}, 200, {}))
+    result = await handlers_content.delete_files(
+        ctx, DeleteFilesParams(repo="octocat/hello-world", paths=["file1.txt", "file2.txt"], confirm=True)
+    )
+    assert result.status == "success"
+    assert result.data.needs_confirmation is False
+    assert result.data.succeeded == 2
+    assert result.data.failed == 0
