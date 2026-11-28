@@ -77,7 +77,7 @@ async def render_repo_header(ctx, token: str, owner: str, name: str) -> list:
                     ui.Alert(
                         title="Forked Repository",
                         message=f"Forked from {parent_full}",
-                        variant="info",
+                        type="info",
                     )
                 )
 
@@ -124,7 +124,7 @@ async def render_pulls_tab(ctx, token: str, owner: str, name: str, repo: str):
             return ui.Alert(
                 title="Error Loading Pull Requests",
                 message=github_client.gh_error_message(resp.status_code),
-                variant="error",
+                type="error",
             )
         pulls = resp.json()
         if not pulls:
@@ -154,9 +154,9 @@ async def render_pulls_tab(ctx, token: str, owner: str, name: str, repo: str):
                     actions=actions,
                 )
             )
-        return ui.List(items=items, searchable=True, search_placeholder="Filter pull requests…")
+        return ui.List(items=items, searchable=True)
     except Exception as e:
-        return ui.Alert(title="Error", message=str(e), variant="error")
+        return ui.Alert(title="Error", message=str(e), type="error")
 
 
 async def render_issues_tab(ctx, token: str, owner: str, name: str, repo: str):
@@ -170,7 +170,7 @@ async def render_issues_tab(ctx, token: str, owner: str, name: str, repo: str):
             return ui.Alert(
                 title="Error Loading Issues",
                 message=github_client.gh_error_message(resp.status_code),
-                variant="error",
+                type="error",
             )
         raw_issues = resp.json()
         issues = [i for i in raw_issues if "pull_request" not in i]
@@ -199,9 +199,9 @@ async def render_issues_tab(ctx, token: str, owner: str, name: str, repo: str):
                     actions=actions,
                 )
             )
-        return ui.List(items=items, searchable=True, search_placeholder="Filter issues…")
+        return ui.List(items=items, searchable=True)
     except Exception as e:
-        return ui.Alert(title="Error", message=str(e), variant="error")
+        return ui.Alert(title="Error", message=str(e), type="error")
 
 
 async def render_commits_tab(ctx, token: str, owner: str, name: str, repo: str, ref: str = ""):
@@ -215,7 +215,7 @@ async def render_commits_tab(ctx, token: str, owner: str, name: str, repo: str, 
             return ui.Alert(
                 title="Error Loading Commits",
                 message=github_client.gh_error_message(resp.status_code),
-                variant="error",
+                type="error",
             )
         commits = resp.json()
         if not commits:
@@ -238,7 +238,7 @@ async def render_commits_tab(ctx, token: str, owner: str, name: str, repo: str, 
             })
         return ui.Timeline(items=timeline_items)
     except Exception as e:
-        return ui.Alert(title="Error", message=str(e), variant="error")
+        return ui.Alert(title="Error", message=str(e), type="error")
 
 
 async def render_actions_tab(ctx, token: str, owner: str, name: str, repo: str):
@@ -249,7 +249,7 @@ async def render_actions_tab(ctx, token: str, owner: str, name: str, repo: str):
             return ui.Alert(
                 title="Error Loading Actions",
                 message=github_client.gh_error_message(resp.status_code),
-                variant="error",
+                type="error",
             )
         runs = resp.json().get("workflow_runs", [])
         if not runs:
@@ -280,9 +280,9 @@ async def render_actions_tab(ctx, token: str, owner: str, name: str, repo: str):
                     actions=actions,
                 )
             )
-        return ui.List(items=items, searchable=True, search_placeholder="Filter workflow runs…")
+        return ui.List(items=items, searchable=True)
     except Exception as e:
-        return ui.Alert(title="Error", message=str(e), variant="error")
+        return ui.Alert(title="Error", message=str(e), type="error")
 
 
 async def render_forks_tab(ctx, token: str, owner: str, name: str, repo: str):
@@ -345,4 +345,4 @@ async def render_forks_tab(ctx, token: str, owner: str, name: str, repo: str):
             cards.append(forks_list)
         return ui.Stack(children=cards, gap=3)
     except Exception as e:
-        return ui.Alert(title="Error", message=str(e), variant="error")
+        return ui.Alert(title="Error", message=str(e), type="error")

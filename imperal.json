@@ -1933,6 +1933,332 @@
       "owner_chat_tool": "github-connector"
     },
     {
+      "name": "delete_repository",
+      "description": "Permanently delete a GitHub repository you own or have admin access to. Requires an explicit confirm=true on a second call — the first call only previews the deletion.",
+      "action_type": "destructive",
+      "chain_callable": true,
+      "effects": [
+        "github.delete_repository"
+      ],
+      "id_projection": "",
+      "params_schema": {
+        "properties": {
+          "repo": {
+            "description": "Repository full name, e.g. 'owner/repo'",
+            "title": "Repo",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "description": "Set true on a second call to actually delete the repository. First call (default) only previews the deletion.",
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo"
+        ],
+        "title": "DeleteRepositoryParams",
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subtitle"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Url"
+          },
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "needs_confirmation": {
+            "default": false,
+            "title": "Needs Confirmation",
+            "type": "boolean"
+          },
+          "output": {
+            "default": "",
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "DestructiveActionResult",
+        "type": "object",
+        "x-sdl": "entity"
+      },
+      "event": "github-connector-extension.delete_repository",
+      "background": false,
+      "long_running": false,
+      "scopes": [],
+      "owner_chat_tool": "github-connector"
+    },
+    {
+      "name": "delete_repositories",
+      "description": "Permanently delete SEVERAL GitHub repositories at once. Requires an explicit confirm=true on a second call; the first call only previews the batch deletion.",
+      "action_type": "destructive",
+      "chain_callable": true,
+      "effects": [
+        "github.delete_repository"
+      ],
+      "id_projection": "",
+      "params_schema": {
+        "properties": {
+          "repos": {
+            "description": "List of repository full names ('owner/repo') to delete",
+            "items": {
+              "type": "string"
+            },
+            "title": "Repos",
+            "type": "array"
+          },
+          "confirm": {
+            "default": false,
+            "description": "Set true on a second call to actually delete the repositories. First call (default) only previews.",
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repos"
+        ],
+        "title": "DeleteRepositoriesParams",
+        "type": "object"
+      },
+      "return_schema": {
+        "$defs": {
+          "BulkItemResult": {
+            "description": "One item's outcome inside a batch — success or the reason it failed.",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "Id"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "kind": {
+                "default": "",
+                "title": "Kind",
+                "type": "string"
+              },
+              "subtitle": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subtitle"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Url"
+              },
+              "ok": {
+                "default": false,
+                "title": "Ok",
+                "type": "boolean"
+              },
+              "error": {
+                "default": "",
+                "title": "Error",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "title": "BulkItemResult",
+            "type": "object",
+            "x-sdl": "entity"
+          }
+        },
+        "description": "A batch's outcome: per-item results plus the two counts that matter.\n\n`needs_confirmation` doubles as the preview flag — on a preview pass the\nitems carry the intended targets and nothing has been touched yet.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/BulkItemResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page"
+          },
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "succeeded": {
+            "default": 0,
+            "title": "Succeeded",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "needs_confirmation": {
+            "default": false,
+            "title": "Needs Confirmation",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BulkResult",
+        "type": "object",
+        "x-sdl": "entity-list"
+      },
+      "event": "github-connector-extension.delete_repositories",
+      "background": false,
+      "long_running": false,
+      "scopes": [],
+      "owner_chat_tool": "github-connector"
+    },
+    {
       "name": "list_pull_requests",
       "description": "List pull requests on a connected GitHub repository (open by default).",
       "action_type": "read",
@@ -4826,6 +5152,374 @@
         "x-sdl": "entity-list"
       },
       "event": "github-connector-extension.delete_branches",
+      "background": false,
+      "long_running": false,
+      "scopes": [],
+      "owner_chat_tool": "github-connector"
+    },
+    {
+      "name": "delete_file",
+      "description": "Delete a single file in a connected GitHub repository. Requires an explicit confirm=true on a second call — the first call only previews the deletion.",
+      "action_type": "destructive",
+      "chain_callable": true,
+      "effects": [
+        "github.delete_file"
+      ],
+      "id_projection": "",
+      "params_schema": {
+        "properties": {
+          "repo": {
+            "description": "Repository full name, e.g. 'owner/repo'",
+            "title": "Repo",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path to the file to delete",
+            "title": "Path",
+            "type": "string"
+          },
+          "message": {
+            "default": "Delete file",
+            "description": "Commit message for the deletion",
+            "title": "Message",
+            "type": "string"
+          },
+          "branch": {
+            "default": "",
+            "description": "Branch to delete the file from (empty = default branch)",
+            "title": "Branch",
+            "type": "string"
+          },
+          "sha": {
+            "default": "",
+            "description": "Blob SHA of the file. If omitted, resolved automatically.",
+            "title": "Sha",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "description": "Set true on a second call to actually delete the file. First call (default) only previews.",
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo",
+          "path"
+        ],
+        "title": "DeleteFileParams",
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subtitle"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Url"
+          },
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "needs_confirmation": {
+            "default": false,
+            "title": "Needs Confirmation",
+            "type": "boolean"
+          },
+          "output": {
+            "default": "",
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "DestructiveActionResult",
+        "type": "object",
+        "x-sdl": "entity"
+      },
+      "event": "github-connector-extension.delete_file",
+      "background": false,
+      "long_running": false,
+      "scopes": [],
+      "owner_chat_tool": "github-connector"
+    },
+    {
+      "name": "delete_files",
+      "description": "Delete SEVERAL files at once in a connected GitHub repository — the batch version of delete_file. Requires an explicit confirm=true on a second call; the first call only previews which files would be deleted.",
+      "action_type": "destructive",
+      "chain_callable": true,
+      "effects": [
+        "github.delete_file"
+      ],
+      "id_projection": "",
+      "params_schema": {
+        "properties": {
+          "repo": {
+            "description": "Repository full name, e.g. 'owner/repo'",
+            "title": "Repo",
+            "type": "string"
+          },
+          "paths": {
+            "description": "List of file paths to delete",
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "message": {
+            "default": "Delete files",
+            "description": "Commit message for deleting files",
+            "title": "Message",
+            "type": "string"
+          },
+          "branch": {
+            "default": "",
+            "description": "Branch to delete files from (empty = default branch)",
+            "title": "Branch",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "description": "Set true on a second call to actually delete the files. First call (default) only previews.",
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo",
+          "paths"
+        ],
+        "title": "DeleteFilesParams",
+        "type": "object"
+      },
+      "return_schema": {
+        "$defs": {
+          "BulkItemResult": {
+            "description": "One item's outcome inside a batch — success or the reason it failed.",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "Id"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "kind": {
+                "default": "",
+                "title": "Kind",
+                "type": "string"
+              },
+              "subtitle": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subtitle"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Url"
+              },
+              "ok": {
+                "default": false,
+                "title": "Ok",
+                "type": "boolean"
+              },
+              "error": {
+                "default": "",
+                "title": "Error",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "title": "BulkItemResult",
+            "type": "object",
+            "x-sdl": "entity"
+          }
+        },
+        "description": "A batch's outcome: per-item results plus the two counts that matter.\n\n`needs_confirmation` doubles as the preview flag — on a preview pass the\nitems carry the intended targets and nothing has been touched yet.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/BulkItemResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page"
+          },
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "succeeded": {
+            "default": 0,
+            "title": "Succeeded",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "needs_confirmation": {
+            "default": false,
+            "title": "Needs Confirmation",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BulkResult",
+        "type": "object",
+        "x-sdl": "entity-list"
+      },
+      "event": "github-connector-extension.delete_files",
       "background": false,
       "long_running": false,
       "scopes": [],
