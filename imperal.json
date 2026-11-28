@@ -2,7 +2,7 @@
   "manifest_schema_version": 3,
   "sdk_version": "6.13.0",
   "app_id": "github-connector-extension",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "name": "GitHub Connector",
   "description": "Browse your GitHub repositories, view code and commit history, and manage pull requests and issues directly from chat.",
   "icon": "icon.svg",

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.13.0 — 2026-11-28 — Destructive Operations, Repository & File Deletions with Preview Gates
+
+### Added
+- **Repository Deletion** (`handlers_repos.py`, `models.py`) — `delete_repository` and `delete_repositories` tools with preview gate (`confirm=False` returns summary/warning before execution) and partial failure handling via `bulk.py`. Added `delete_repo` OAuth scope in `auth.py`.
+- **File Deletion** (`handlers_content.py`, `models.py`) — `delete_files` tool for bulk deletion of files with preview confirmation and per-file status reporting.
+- **Test Coverage** (`tests/test_handlers_repos.py`, `tests/test_handlers_p5.py`) — unit tests for single and bulk deletion, validation, error scenarios, and preview gating.
+
+### Changed
+- **Manifest & App Version** — bumped version to 0.13.0 in `imperal.json`.
+
 ## v0.12.0 — 2026-11-27 — SDK 6.13.0, Fork Management, Multi-tab Repository UI & SDK Compliance
 
 ### Added
