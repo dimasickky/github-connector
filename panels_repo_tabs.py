@@ -334,7 +334,7 @@ async def render_forks_tab(ctx, token: str, owner: str, name: str, repo: str):
                             actions=actions,
                         )
                     )
-                forks_list = ui.List(items=fork_items, title="Network Forks")
+                forks_list = ui.List(items=fork_items)
             else:
                 forks_list = ui.Empty(message="No downstream forks yet.", icon="GitFork")
 
