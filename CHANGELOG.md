@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.1 — 2026-12-07 — SDK 6.18.1 Alignment & Manifest Rebuild
+
+### Changed
+- **SDK 6.18.1 compliance** — rebuilt `imperal.json` against `imperal-sdk` 6.18.1 (0 errors, 0 warnings, 0 DUI prop issues) and relaxed `requirements.txt` pin (`imperal-sdk>=6.13.0`).
+- **Verification** — re-verified full 135-test suite against `imperal-sdk` 6.18.1.
+
 ## v0.13.0 — 2026-11-28 — Destructive Operations, Repository & File Deletions with Preview Gates
 
 ### Added
