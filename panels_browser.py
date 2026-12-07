@@ -101,17 +101,27 @@ async def center(ctx, repo="", path="", ref="", tab="files", **kwargs):
     back_bar = _back_bar(repo, path, ref)
 
     if isinstance(data, list):
-        # Directory listing.
+        # Directory listing with file size metadata and search for large dirs.
+        def _fmt_size(n) -> str:
+            if not isinstance(n, (int, float)) or n <= 0:
+                return ""
+            for unit in ("B", "KB", "MB"):
+                if n < 1024:
+                    return f"{n:.0f} {unit}"
+                n /= 1024
+            return f"{n:.1f} GB"
+
         items = [
             ui.ListItem(
                 id=entry["path"],
                 title=entry["name"] + ("/" if entry["type"] == "dir" else ""),
-                icon="Folder" if entry["type"] == "dir" else "File",
+                meta="" if entry["type"] == "dir" else _fmt_size(entry.get("size", 0)),
+                icon="Folder" if entry["type"] == "dir" else "FileCode",
                 on_click=ui.Call("__panel__center", repo=repo, path=entry["path"], ref=ref, tab="files"),
             )
             for entry in sorted(data, key=lambda e: (e["type"] != "dir", e["name"]))
         ]
-        body = ui.List(items=items) if items else ui.Empty(message="This directory is empty.")
+        body = ui.List(items=items, searchable=len(items) > 10) if items else ui.Empty(message="This directory is empty.")
 
         children = [nav]
         if not path:
@@ -218,4 +228,4 @@ def _breadcrumb(repo: str, path: str, ref: str):
         crumbs.append(ui.Text("/", variant="caption"))
         crumbs.append(ui.Button(part, variant="ghost", size="sm",
                                 on_click=ui.Call("__panel__center", repo=repo, path=accum, ref=ref)))
-    return ui.Stack(direction="h", gap=1, children=crumbs)
+    return ui.Stack(direction="h", gap=1, align="center", wrap=True, children=crumbs)

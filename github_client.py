@@ -147,3 +147,73 @@ def gh_error_message(status_code: int) -> str:
     if 500 <= status_code < 600:
         return "GitHub returned a server error — try again shortly."
     return f"GitHub request failed (HTTP {status_code})."
+
+
+def _error_with_optional_needs_human(
+    message: str,
+    *,
+    retryable: bool,
+    code: str | None = None,
+    needs_human: dict | None = None,
+):
+    """Build ActionResult.error passing SDK 6.18.1 needs_human when supported."""
+    from imperal_sdk import ActionResult
+
+    kwargs = {"retryable": retryable}
+    if code:
+        kwargs["code"] = code
+    if needs_human is not None:
+        try:
+            return ActionResult.error(message, needs_human=needs_human, **kwargs)
+        except TypeError:
+            pass
+    return ActionResult.error(message, **kwargs)
+
+
+def gh_not_connected_error(message: str = "No GitHub account connected — use connect_github first."):
+    """Structured SDK 6.18.1 error for missing GitHub OAuth connection."""
+    from error_codes import GH_NOT_CONNECTED
+
+    return _error_with_optional_needs_human(
+        message,
+        retryable=False,
+        code=GH_NOT_CONNECTED,
+        needs_human={
+            "kind": "means",
+            "what": "Connect your GitHub account via connect_github or the sidebar.",
+        },
+    )
+
+
+def gh_http_error(
+    status_code: int,
+    *,
+    default_code: str | None = None,
+    retryable: bool | None = None,
+    prefix: str = "",
+):
+    """Structured ActionResult.error for GitHub REST responses (SDK 6.18.1).
+
+    HTTP 401 maps to AUTH_EXPIRED + needs_human(kind='auth') so the agent and
+    UI surface a clean reconnect prompt instead of retrying a revoked token.
+    """
+    from imperal_sdk.chat.error_codes import AUTH_EXPIRED
+
+    base_msg = gh_error_message(status_code)
+    msg = f"{prefix}{base_msg}" if prefix else base_msg
+    if status_code == 401:
+        return _error_with_optional_needs_human(
+            msg,
+            retryable=False,
+            code=AUTH_EXPIRED,
+            needs_human={
+                "kind": "means",
+                "what": "Reconnect your GitHub account from the sidebar or via connect_github.",
+            },
+        )
+    effective_retry = (status_code >= 500) if retryable is None else retryable
+    return _error_with_optional_needs_human(
+        msg,
+        retryable=effective_retry,
+        code=default_code,
+    )

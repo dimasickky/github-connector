@@ -144,9 +144,8 @@ async def disconnect_github(ctx, params: _ConfirmParams) -> ActionResult:
     """Two-step confirm flow, same pattern as delete_branch/merge_pull_request."""
     connection = await storage.get_connection(ctx)
     if not connection:
-        return ActionResult.error(
+        return github_client.gh_not_connected_error(
             "No GitHub account connected — nothing to disconnect.",
-            retryable=False, code=GH_NOT_CONNECTED,
         )
 
     if not params.confirm:

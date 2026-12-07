@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.0 — 2026-12-07 — SDK 6.18.1 `needs_human` Auth Contract & Panel Redesign
+
+### Added
+- **SDK 6.18.1 `needs_human` Auth Contract** (`github_client.py`, `handlers_*.py`, `auth.py`) — introduced `gh_not_connected_error()` and `gh_http_error()` helpers emitting structured `needs_human` (`kind="means"`) hints on missing GitHub connections (`GH_NOT_CONNECTED`) and revoked OAuth tokens (`AUTH_EXPIRED` on HTTP 401), verified by `tests/test_needs_human.py`.
+
+### Changed
+- **Panel Redesign (`panels.py`, `panels_repo_tabs.py`, `panels_browser.py`)** — upgraded sidebar and center panels using 100% deployer-safe DUI components: sticky account header with `ui.Avatar`, status `ui.Badge`, refresh button, feature onboarding card when disconnected, enriched repository list metadata (language, stars, external open action), sticky repository navigation bar, and author avatars across PRs, issues, and forks.
+- **Dependencies & Manifest** — bumped version to `0.14.0`, pinned `imperal-sdk>=6.18.1`, and rebuilt `imperal.json`.
+
 ## v0.13.1 — 2026-12-07 — SDK 6.18.1 Alignment & Manifest Rebuild
 
 ### Changed

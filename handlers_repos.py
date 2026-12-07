@@ -35,7 +35,7 @@ async def _get_token(ctx):
     (data, error) tuple shape github_client.py already uses."""
     token, err = await github_client.get_user_token(ctx)
     if err:
-        return None, ActionResult.error(err, retryable=False, code=GH_NOT_CONNECTED)
+        return None, github_client.gh_not_connected_error(err)
     return token, None
 
 
@@ -67,8 +67,7 @@ async def list_repositories(ctx, params: ListRepositoriesParams) -> ActionResult
         "sort": "updated",
     })
     if resp.status_code != 200:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
     repos = resp.json()
     items = [
         Repository(
@@ -115,8 +114,7 @@ async def create_repository(ctx, params: CreateRepositoryParams) -> ActionResult
     path = f"/orgs/{params.org}/repos" if params.org else "/user/repos"
     resp = await github_client.gh_post(ctx, token, path, json_body=body)
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
 
     r = resp.json()
     repo = Repository(
@@ -152,8 +150,7 @@ async def get_file_contents(ctx, params: FileContentsParams) -> ActionResult:
     if resp.status_code == 404:
         return ActionResult.error(github_client.gh_error_message(404), retryable=False, code=GH_FILE_NOT_FOUND)
     if resp.status_code != 200:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
     data = resp.json()
 
     if isinstance(data, list):
@@ -224,8 +221,7 @@ async def list_recent_commits(ctx, params: ListCommitsParams) -> ActionResult:
         q["path"] = params.path
     resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/commits", q)
     if resp.status_code != 200:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
     commits = resp.json()
     items = [
         Commit(
@@ -258,8 +254,7 @@ async def list_contributors(ctx, params: RepoParams) -> ActionResult:
         return ActionResult.error("repo must be 'owner/repo'.", retryable=False, code=GH_REPO_NOT_ACCESSIBLE)
     resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/contributors", {"per_page": 100})
     if resp.status_code != 200:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
     contributors = resp.json()
     items = [
         Contributor(
@@ -295,8 +290,7 @@ async def search_code(ctx, params: SearchCodeParams) -> ActionResult:
     q = f"{params.query} repo:{owner}/{name}"
     resp = await github_client.gh_get(ctx, token, "/search/code", {"q": q, "per_page": params.limit})
     if resp.status_code != 200:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
     results = resp.json().get("items", [])
     items = [
         CodeSearchResult(
@@ -326,8 +320,7 @@ async def list_releases(ctx, params: ListReleasesParams) -> ActionResult:
         return ActionResult.error("repo must be 'owner/repo'.", retryable=False, code=GH_REPO_NOT_ACCESSIBLE)
     resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/releases", {"per_page": params.limit})
     if resp.status_code != 200:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code),
-                                  retryable=resp.status_code >= 500, code=GH_REPO_NOT_ACCESSIBLE)
+        return github_client.gh_http_error(resp.status_code, default_code=GH_REPO_NOT_ACCESSIBLE)
     releases = resp.json()
     items = [
         Release(
@@ -423,7 +416,7 @@ async def sync_fork(ctx, params: SyncForkParams) -> ActionResult:
     if not branch:
         repo_resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}")
         if repo_resp.status_code >= 400:
-            return ActionResult.error(github_client.gh_error_message(repo_resp.status_code), retryable=True)
+            return github_client.gh_http_error(repo_resp.status_code, retryable=True)
         repo_data = repo_resp.json()
         if not repo_data.get("fork", False):
             return ActionResult.error(

@@ -58,7 +58,7 @@ class _RepoParams(BaseModel):
 async def _get_token(ctx):
     token, err = await github_client.get_user_token(ctx)
     if err:
-        return None, ActionResult.error(err, retryable=False, code=GH_NOT_CONNECTED)
+        return None, github_client.gh_not_connected_error(err)
     return token, None
 
 

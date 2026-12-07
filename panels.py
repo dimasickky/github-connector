@@ -1,13 +1,10 @@
-"""github-connector · sidebar panel — connection status + live repo list.
+"""github-connector · sidebar panel — connection status + live repo list (SDK 6.18.1).
 
-Per extensions/github-connector.md §12.2 (2026-07-23 second pivot: GitHub
-App -> classic OAuth App): there is no more cached "repositories this
-installation covers" list (that only existed because a GitHub App installation
-carries a fixed repository_selection). A classic OAuth token can reach
-anything the account can reach, decided live by GitHub on every call — so the
-sidebar now fetches the same `GET /user/repos` list handlers_repos.py's
-`list_repositories` tool uses, instead of reading a cached `repositories[]`
-field off the old installation record.
+Polished, deployer-safe DUI layout:
+- Disconnected state: Empty prompt + primary OAuth Connect button + quick feature guide.
+- Connected state: sticky account header (Avatar + status Badge + Refresh button),
+  repository summary Stats, searchable repository list with language/stars meta and
+  external GitHub quick-open action, and Disconnect footer control.
 """
 from imperal_sdk import ui
 
@@ -34,11 +31,24 @@ async def sidebar(ctx, **kwargs):
 
     if not connection:
         authorize_url = await auth.create_authorize_url(ctx)
-        children = [ui.Empty(message="No GitHub account connected yet.")]
+        children = [
+            ui.Empty(
+                message="Connect GitHub to browse repos, PRs, issues, commits, and CI runs.",
+                icon="Github",
+            )
+        ]
         if authorize_url:
             children.append(ui.Button(
                 "Connect GitHub", icon="Github", variant="primary",
                 on_click=ui.Open(authorize_url),
+            ))
+            children.append(ui.Card(
+                title="What unlocks after connecting",
+                content=ui.Stack([
+                    ui.Text("• Browse files, Markdown & syntax-highlighted code", variant="caption"),
+                    ui.Text("• Track Pull Requests, Issues & GitHub Actions", variant="caption"),
+                    ui.Text("• Inspect commit timelines & sync forks", variant="caption"),
+                ], gap=1),
             ))
         else:
             children.append(ui.Text(
@@ -47,11 +57,40 @@ async def sidebar(ctx, **kwargs):
         return ui.Stack(gap=3, children=children)
 
     account = connection.get("account_login", "")
+    avatar_char = (account[:1].upper() if account else "G")
 
-    header = ui.Stack(direction="h", gap=2, children=[
-        ui.Badge(color="green"),
-        ui.Text(f"Connected as {account}" if account else "Connected"),
-    ])
+    header = ui.Stack(
+        direction="h",
+        gap=2,
+        align="center",
+        justify="between",
+        sticky=True,
+        children=[
+            ui.Stack(
+                direction="h",
+                gap=2,
+                align="center",
+                children=[
+                    ui.Avatar(fallback=avatar_char),
+                    ui.Stack(
+                        direction="v",
+                        gap=0,
+                        children=[
+                            ui.Text(account or "GitHub", variant="subheading"),
+                            ui.Badge(label="Connected", color="green"),
+                        ],
+                    ),
+                ],
+            ),
+            ui.Button(
+                "",
+                icon="RefreshCw",
+                variant="ghost",
+                size="sm",
+                on_click=ui.Call("__panel__sidebar"),
+            ),
+        ],
+    )
 
     token, err = await handlers_repos._get_token(ctx)
     if err:
@@ -75,13 +114,19 @@ async def sidebar(ctx, **kwargs):
     else:
         repos = resp.json()
         if not repos:
-            repo_list = ui.Empty(message="No repositories found for this account.")
+            repo_list = ui.Empty(message="No repositories found for this account.", icon="GitBranch")
         else:
             forks_count = sum(1 for r in repos if r.get("fork"))
+            private_count = sum(1 for r in repos if r.get("private"))
             if forks_count > 0:
                 stats_bar = ui.Stats([
                     ui.Stat(label="Repositories", value=len(repos), icon="GitBranch", color="blue"),
                     ui.Stat(label="Forks", value=forks_count, icon="GitFork", color="purple"),
+                ], columns=2)
+            elif private_count > 0:
+                stats_bar = ui.Stats([
+                    ui.Stat(label="Repositories", value=len(repos), icon="GitBranch", color="blue"),
+                    ui.Stat(label="Private", value=private_count, icon="Lock", color="gray"),
                 ], columns=2)
             else:
                 stats_bar = ui.Stats([
@@ -103,15 +148,25 @@ async def sidebar(ctx, **kwargs):
                     meta_parts.append(r["language"])
                 if r.get("stargazers_count"):
                     meta_parts.append(f"★ {r['stargazers_count']}")
-                subtitle = r.get("description") or (" · ".join(meta_parts) if meta_parts else "")
+                subtitle = (r.get("description") or "").strip()[:90]
+                if not subtitle and meta_parts:
+                    subtitle = " · ".join(meta_parts)
+                meta_text = " · ".join(meta_parts) if (r.get("description") and meta_parts) else (
+                    f"★ {r['stargazers_count']}" if r.get("stargazers_count") else (r.get("language") or "")
+                )
+
+                html_url = r.get("html_url", "")
+                actions = [{"icon": "ExternalLink", "on_click": ui.Open(html_url)}] if html_url else None
 
                 items.append(
                     ui.ListItem(
                         id=r["full_name"],
                         title=r["full_name"],
                         subtitle=subtitle,
+                        meta=meta_text,
                         badge=badge,
-                        icon="GitFork" if is_fork else "GitBranch",
+                        icon="GitFork" if is_fork else ("Lock" if r.get("private") else "GitBranch"),
+                        actions=actions,
                         on_click=ui.Call("__panel__center", view="", repo=r["full_name"], tab="files"),
                     )
                 )
@@ -122,10 +177,6 @@ async def sidebar(ctx, **kwargs):
                 page_size=20 if len(items) > 20 else 0,
             )
 
-    # Disconnect is destructive so it goes through disconnect_github's own
-    # confirm=true two-step (KAV confirmation card fires for the panel click
-    # too, since action_type="destructive" on that chat.function) — same
-    # pattern the pre-pivot panel used.
     disconnect_btn = ui.Button(
         "Disconnect", icon="Unlink", variant="ghost", size="sm",
         on_click=ui.Call("disconnect_github", confirm=True),

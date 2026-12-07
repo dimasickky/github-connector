@@ -30,7 +30,7 @@ async def get_workflow_runs(ctx, params: WorkflowRunsParams) -> ActionResult:
         params={"per_page": params.limit},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     runs = [
         WorkflowRun(
@@ -73,7 +73,7 @@ async def trigger_workflow_dispatch(ctx, params: TriggerWorkflowParams) -> Actio
         json_body={"ref": params.ref, "inputs": params.inputs},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     return ActionResult.success(
         WorkflowDispatchResult(

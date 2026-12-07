@@ -53,7 +53,7 @@ async def list_pull_requests(ctx, params: ListPullsParams) -> ActionResult:
         params={"state": params.state, "per_page": per_page, "page": params.page},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     pulls = [_pr_from_json(pr) for pr in resp.json()]
     return ActionResult.success(
@@ -78,7 +78,7 @@ async def get_pull_request(ctx, params: GetPullRequestParams) -> ActionResult:
     owner, name = _split_repo(params.repo)
     resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/pulls/{params.number}")
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=resp.status_code >= 500)
+        return github_client.gh_http_error(resp.status_code)
     pr = resp.json()
     return ActionResult.success(_pr_from_json(pr), summary=f"PR #{pr['number']} in {params.repo}: {pr['title']} ({pr['state']})")
 
@@ -108,7 +108,7 @@ async def create_pull_request(ctx, params: CreatePullRequestParams) -> ActionRes
                    "body": params.body, "draft": params.draft},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     pr = resp.json()
     if params.labels or params.assignees:
@@ -211,7 +211,7 @@ async def merge_pull_request(ctx, params: MergePullRequestParams) -> ActionResul
     )
     if resp.status_code >= 400:
         await ctx.log(f"merge_pull_request: GitHub rejected merge of #{params.number} in {params.repo}", level="error")
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     await ctx.log(f"merge_pull_request: merged #{params.number} in {params.repo}", level="info")
     data = resp.json()
@@ -266,7 +266,7 @@ async def review_pull_request(ctx, params: ReviewPullRequestParams) -> ActionRes
         ctx, token, f"/repos/{owner}/{name}/pulls/{params.number}/reviews", json_body=json_body,
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=resp.status_code >= 500)
+        return github_client.gh_http_error(resp.status_code)
 
     review = resp.json()
     verdict = {"APPROVE": "Approved", "REQUEST_CHANGES": "Requested changes on", "COMMENT": "Commented on"}[event]

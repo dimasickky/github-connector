@@ -1,19 +1,19 @@
-"""github-connector · modular tab renderers for repository center panel.
+"""github-connector · modular tab renderers for repository center panel (SDK 6.18.1).
 
-Provides specialized views for repository sections using imperal-sdk UI primitives:
-- Navigation bar & repository header with stats
-- Pull requests list with status badges and branch targets
-- Issues list with comment counts and author information
-- Commits timeline audit trail
-- GitHub Actions workflow runs view
-- Fork relationship and upstream sync view
+Provides specialized, deployer-safe DUI views for repository sections:
+- Sticky navigation bar & enriched repository header (stats, language/visibility badges, fork alert)
+- Pull requests list with author avatars, status badges, branch targets, and external links
+- Issues list with author avatars, label summary, and comment counts
+- Commits timeline audit trail with semantic color coding
+- GitHub Actions workflow runs view with conclusion icons and badges
+- Fork relationship, upstream sync controls, and downstream network forks
 """
 from imperal_sdk import ui
 import github_client
 
 
 def render_nav_bar(repo: str, active_tab: str, ref: str = "") -> ui.Stack:
-    """Horizontal navigation bar for switching repository views."""
+    """Sticky horizontal navigation bar for switching repository views."""
     tab = active_tab or "files"
     buttons = [
         ui.Button(
@@ -59,11 +59,11 @@ def render_nav_bar(repo: str, active_tab: str, ref: str = "") -> ui.Stack:
             on_click=ui.Call("__panel__center", repo=repo, tab="forks", ref=ref, path=""),
         ),
     ]
-    return ui.Stack(direction="h", gap=1, children=buttons)
+    return ui.Stack(direction="h", gap=1, wrap=True, sticky=True, children=buttons)
 
 
 async def render_repo_header(ctx, token: str, owner: str, name: str) -> list:
-    """Repository stats bar and fork relation alert."""
+    """Repository overview metadata, fork relation alert, and 4-column stats bar."""
     elements = []
     try:
         resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}")
@@ -80,6 +80,29 @@ async def render_repo_header(ctx, token: str, owner: str, name: str) -> list:
                         type="info",
                     )
                 )
+
+            desc = (r.get("description") or "").strip()
+            badges = []
+            if r.get("private"):
+                badges.append(ui.Badge(label="Private", color="gray"))
+            elif "private" in r:
+                badges.append(ui.Badge(label="Public", color="green"))
+            if r.get("language"):
+                badges.append(ui.Badge(label=r["language"], color="blue"))
+            license_name = (r.get("license") or {}).get("spdx_id")
+            if license_name and license_name != "NOASSERTION":
+                badges.append(ui.Badge(label=license_name, color="purple"))
+            html_url = r.get("html_url", "")
+            if html_url:
+                badges.append(ui.Link(label="Open on GitHub", href=html_url))
+
+            if desc or badges:
+                meta_rows = []
+                if desc:
+                    meta_rows.append(ui.Text(desc, variant="caption"))
+                if badges:
+                    meta_rows.append(ui.Stack(direction="h", gap=2, align="center", wrap=True, children=badges))
+                elements.append(ui.Stack(direction="v", gap=1, children=meta_rows))
 
             stats = ui.Stats([
                 ui.Stat(
@@ -138,9 +161,14 @@ async def render_pulls_tab(ctx, token: str, owner: str, name: str, repo: str):
             head = (pr.get("head") or {}).get("ref", "")
             base = (pr.get("base") or {}).get("ref", "")
             is_draft = pr.get("draft", False)
+            created = (pr.get("created_at") or "")[:10]
+            labels = [lb.get("name", "") for lb in (pr.get("labels") or []) if lb.get("name")]
 
             badge = ui.Badge(label="draft", color="gray") if is_draft else ui.Badge(label="open", color="green")
-            subtitle = f"#{number} by {author} · {head} → {base}"
+            sub_parts = [f"#{number} by {author}", f"{head} → {base}"]
+            if labels:
+                sub_parts.append(", ".join(labels[:3]))
+            subtitle = " · ".join(sub_parts)
             url = pr.get("html_url", "")
             actions = [{"icon": "ExternalLink", "on_click": ui.Open(url)}] if url else None
 
@@ -149,7 +177,9 @@ async def render_pulls_tab(ctx, token: str, owner: str, name: str, repo: str):
                     id=str(number),
                     title=f"#{number} {title}",
                     subtitle=subtitle,
+                    meta=created,
                     badge=badge,
+                    avatar=ui.Avatar(fallback=author[:1].upper()),
                     icon="GitPullRequest",
                     actions=actions,
                 )
@@ -183,8 +213,13 @@ async def render_issues_tab(ctx, token: str, owner: str, name: str, repo: str):
             title = issue.get("title", "")
             author = (issue.get("user") or {}).get("login", "unknown")
             comments = issue.get("comments", 0)
+            created = (issue.get("created_at") or "")[:10]
+            labels = [lb.get("name", "") for lb in (issue.get("labels") or []) if lb.get("name")]
 
-            subtitle = f"#{number} opened by {author} · {comments} comment(s)"
+            sub_parts = [f"#{number} opened by {author}", f"{comments} comment(s)"]
+            if labels:
+                sub_parts.append(", ".join(labels[:3]))
+            subtitle = " · ".join(sub_parts)
             badge = ui.Badge(label="open", color="green")
             url = issue.get("html_url", "")
             actions = [{"icon": "ExternalLink", "on_click": ui.Open(url)}] if url else None
@@ -194,7 +229,9 @@ async def render_issues_tab(ctx, token: str, owner: str, name: str, repo: str):
                     id=str(number),
                     title=f"#{number} {title}",
                     subtitle=subtitle,
+                    meta=created,
                     badge=badge,
+                    avatar=ui.Avatar(fallback=author[:1].upper()),
                     icon="CircleDot",
                     actions=actions,
                 )
@@ -228,13 +265,17 @@ async def render_commits_tab(ctx, token: str, owner: str, name: str, repo: str, 
             author = (commit_info.get("author") or {}).get("name") or (c.get("author") or {}).get("login") or "unknown"
             date = (commit_info.get("author") or {}).get("date", "")[:10]
             sha_short = (c.get("sha") or "")[:7]
+            low = msg.lower()
+            color = "green" if low.startswith(("release", "feat")) else (
+                "amber" if low.startswith(("fix", "hotfix")) else "blue"
+            )
 
             timeline_items.append({
                 "title": f"[{sha_short}] {msg}",
                 "description": f"Committed by {author}",
                 "time": date,
                 "icon": "GitCommit",
-                "color": "blue",
+                "color": color,
             })
         return ui.Timeline(items=timeline_items)
     except Exception as e:
@@ -263,9 +304,18 @@ async def render_actions_tab(ctx, token: str, owner: str, name: str, repo: str):
             conclusion = r.get("conclusion") or status
             branch = r.get("head_branch", "")
             event = r.get("event", "")
+            created = (r.get("created_at") or "")[:10]
             url = r.get("html_url", "")
 
-            color = "green" if conclusion == "success" else ("red" if conclusion == "failure" else "yellow")
+            if conclusion == "success":
+                color, icon = "green", "CheckCircle2"
+            elif conclusion in ("failure", "timed_out"):
+                color, icon = "red", "XCircle"
+            elif conclusion == "cancelled":
+                color, icon = "gray", "MinusCircle"
+            else:
+                color, icon = "yellow", "PlayCircle"
+
             badge = ui.Badge(label=conclusion, color=color)
             subtitle = f"#{run_num} on '{branch}' via {event} · status: {status}"
             actions = [{"icon": "ExternalLink", "on_click": ui.Open(url)}] if url else None
@@ -275,8 +325,9 @@ async def render_actions_tab(ctx, token: str, owner: str, name: str, repo: str):
                     id=str(r.get("id", run_num)),
                     title=wf_name,
                     subtitle=subtitle,
+                    meta=created,
                     badge=badge,
-                    icon="PlayCircle",
+                    icon=icon,
                     actions=actions,
                 )
             )
@@ -307,7 +358,7 @@ async def render_forks_tab(ctx, token: str, owner: str, name: str, repo: str):
                     title="Upstream Repository",
                     subtitle=f"Forked from {parent_full}",
                     content=ui.Stack([
-                        ui.Text(f"Track upstream changes from {parent_full}:{parent_default}"),
+                        ui.Text(f"Track upstream changes from {parent_full}:{parent_default}", variant="caption"),
                         sync_button,
                     ], gap=2),
                 )
@@ -329,12 +380,14 @@ async def render_forks_tab(ctx, token: str, owner: str, name: str, repo: str):
                         ui.ListItem(
                             id=fork_full,
                             title=fork_full,
-                            subtitle=f"Owner: {fork_owner} · ★ {stars}",
+                            subtitle=f"Owner: {fork_owner}",
+                            meta=f"★ {stars}",
+                            avatar=ui.Avatar(fallback=(fork_owner[:1].upper() if fork_owner else "F")),
                             icon="GitFork",
                             actions=actions,
                         )
                     )
-                forks_list = ui.List(items=fork_items)
+                forks_list = ui.List(items=fork_items, searchable=len(fork_items) > 5)
             else:
                 forks_list = ui.Empty(message="No downstream forks yet.", icon="GitFork")
 

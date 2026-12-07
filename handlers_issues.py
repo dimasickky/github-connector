@@ -49,7 +49,7 @@ async def list_issues(ctx, params: ListIssuesParams) -> ActionResult:
         params={"state": params.state, "per_page": per_page, "page": params.page},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     issues = [_issue_from_json(i) for i in resp.json() if "pull_request" not in i]
     return ActionResult.success(
@@ -72,7 +72,7 @@ async def get_issue(ctx, params: GetIssueParams) -> ActionResult:
     owner, name = _split_repo(params.repo)
     resp = await github_client.gh_get(ctx, token, f"/repos/{owner}/{name}/issues/{params.number}")
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=resp.status_code >= 500)
+        return github_client.gh_http_error(resp.status_code)
     i = resp.json()
     if "pull_request" in i:
         return ActionResult.error(f"#{params.number} is a pull request, not an issue — use get_pull_request instead.", retryable=False)
@@ -102,7 +102,7 @@ async def create_issue(ctx, params: CreateIssueParams) -> ActionResult:
         json_body["assignees"] = params.assignees
     resp = await github_client.gh_post(ctx, token, f"/repos/{owner}/{name}/issues", json_body=json_body)
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     i = resp.json()
     result = _issue_from_json(i)
@@ -129,7 +129,7 @@ async def comment_on_issue_or_pr(ctx, params: CommentParams) -> ActionResult:
         json_body={"body": params.body},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     c = resp.json()
     result = Comment(id=c["id"], title=f"Comment on #{params.number}", kind="comment",
@@ -185,7 +185,7 @@ async def close_pull_request_or_issue(ctx, params: CloseParams) -> ActionResult:
     )
     if resp.status_code >= 400:
         await ctx.log(f"close_pull_request_or_issue: GitHub rejected close of #{params.number} in {params.repo}", level="error")
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     await ctx.log(f"close_pull_request_or_issue: closed #{params.number} in {params.repo}", level="info")
     return ActionResult.success(

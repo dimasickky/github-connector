@@ -51,7 +51,7 @@ async def create_branch(ctx, params: CreateBranchParams) -> ActionResult:
         json_body={"ref": f"refs/heads/{params.name}", "sha": base_sha},
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     data = resp.json()
     branch = Branch(id=params.name, title=params.name, kind="branch",
@@ -91,7 +91,7 @@ async def create_or_update_file(ctx, params: CreateOrUpdateFileParams) -> Action
         ctx, token, f"/repos/{owner}/{name}/contents/{params.path}", json_body=body,
     )
     if resp.status_code >= 400:
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     data = resp.json()
     commit_sha = data.get("commit", {}).get("sha", "")
@@ -139,7 +139,7 @@ async def delete_branch(ctx, params: DeleteBranchParams) -> ActionResult:
     resp = await github_client.gh_delete(ctx, token, f"/repos/{owner}/{name}/git/refs/heads/{params.branch}")
     if resp.status_code >= 400:
         await ctx.log(f"delete_branch: GitHub rejected delete of '{params.branch}' in {params.repo}", level="error")
-        return ActionResult.error(github_client.gh_error_message(resp.status_code), retryable=True)
+        return github_client.gh_http_error(resp.status_code, retryable=True)
 
     await ctx.log(f"delete_branch: deleted '{params.branch}' in {params.repo}", level="info")
     return ActionResult.success(
@@ -260,7 +260,7 @@ async def delete_file(ctx, params: DeleteFileParams) -> ActionResult:
         if resp_get.status_code == 404:
             return ActionResult.error(f"File '{params.path}' not found in {params.repo}.", retryable=False)
         if resp_get.status_code >= 400:
-            return ActionResult.error(github_client.gh_error_message(resp_get.status_code), retryable=True)
+            return github_client.gh_http_error(resp_get.status_code, retryable=True)
         data = resp_get.json()
         sha = data.get("sha", "") if isinstance(data, dict) else ""
         if not sha:
@@ -276,7 +276,7 @@ async def delete_file(ctx, params: DeleteFileParams) -> ActionResult:
     resp_del = await github_client.gh_delete(ctx, token, f"/repos/{owner}/{name}/contents/{params.path}", json_body=json_body)
     if resp_del.status_code >= 400:
         await ctx.log(f"delete_file: GitHub rejected delete of '{params.path}' in {params.repo}", level="error")
-        return ActionResult.error(github_client.gh_error_message(resp_del.status_code), retryable=True)
+        return github_client.gh_http_error(resp_del.status_code, retryable=True)
 
     await ctx.log(f"delete_file: deleted '{params.path}' in {params.repo}", level="info")
     return ActionResult.success(
