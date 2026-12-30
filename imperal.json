@@ -1,8 +1,8 @@
 {
   "manifest_schema_version": 3,
-  "sdk_version": "6.18.1",
+  "sdk_version": "6.20.0",
   "app_id": "github-connector-extension",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "name": "GitHub Connector",
   "description": "Browse your GitHub repositories, view code and commit history, and manage pull requests and issues directly from chat.",
   "icon": "icon.svg",
@@ -5825,17 +5825,6 @@
     }
   ],
   "panels": [
-    {
-      "panel_id": "secrets",
-      "slot": "right",
-      "title": "Secrets",
-      "tree": {},
-      "icon": "KeyRound",
-      "refresh": "manual",
-      "center_overlay": false,
-      "stale_while_revalidate": true,
-      "cache_ttl": 60
-    },
     {
       "panel_id": "sidebar",
       "slot": "left",

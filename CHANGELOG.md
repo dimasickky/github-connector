@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.15.0 — 2026-12-30 — Imperal SDK v6.20.0 Alignment
+
+### Changed
+- **SDK v6.20.0 Alignment (`app.py`, `requirements.txt`, `imperal.json`)** — bumped version to `0.15.0`, pinned `imperal-sdk>=6.20.0`, rebuilt `imperal.json` with SDK `6.20.0` (schema v3), and verified 0 validation errors and full unit test suite pass.
+
 ## v0.14.0 — 2026-12-07 — SDK 6.18.1 `needs_human` Auth Contract & Panel Redesign
 
 ### Added
